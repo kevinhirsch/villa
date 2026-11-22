@@ -8,7 +8,8 @@ on:
     branches: [hw-bench-2536]
     paths:
       - '.github/workflows/hw-bench-2536.yml'
-      - '.github/hw-bench/**'
+      - '.github/hw-bench/run.sh'
+      - '.github/hw-bench/bench-prefetch-all-levels.patch'
 
 permissions:
   contents: read
