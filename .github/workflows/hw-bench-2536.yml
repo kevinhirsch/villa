@@ -34,6 +34,10 @@ jobs:
         env:
           AGENTS_ALLOW_INSTALL: '1'
         run: bash volume-cartographer/scripts/install_build_deps.sh minimal-build
+      - name: Install the TIFF reader used to hash decoded pixels
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-tifffile python3-numpy
       - name: Build five reader variants and run the benchmark
         env:
           TYPE: ${{ matrix.type }}
