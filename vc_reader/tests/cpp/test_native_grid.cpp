@@ -7,10 +7,12 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <new>
 #include <vector>
 
 namespace {
@@ -682,6 +684,46 @@ int main()
             for (std::size_t q = 0; q < 9; ++q)
                 require(frame.level[q] == 0 && near(frame.values[q], value(at[q][0], at[q][1], at[q][2]), 1e-3f),
                         "the next frame is complete at the fine level");
+        }
+
+        // Opt-in, because it allocates one 4 GiB chunk (VC_READER_TEST_HUGE_CHUNK=1): a
+        // voxel 2 GiB or more into its chunk is beyond a signed 32-bit gather offset, so
+        // chunks that large are sampled one pixel at a time and read the right voxels.
+        // 4 GiB is the smallest size that shows it: chunk edges are powers of two here, and
+        // every offset in a 2 GiB chunk still fits. Skipped when the memory is not there.
+        if (std::getenv("VC_READER_TEST_HUGE_CHUNK") && sizeof(std::size_t) >= 8) {
+            const auto pattern = [](float x, float y, float z) { return 1 + 3 * (x - 10) + 5 * (y - 100) + 7 * (z - 20); };
+            vcr::ArraySpec spec;
+            spec.shape = {32, 16384, 8192};
+            spec.chunks = spec.shape;
+            spec.fill = {0};
+            spec.identity = "huge-chunk";
+            spec.compute = [&](const vcr::Index&, std::uint8_t* out) {  // zeros but for the voxels sampled below
+                for (int z = 20; z < 22; ++z)
+                    for (int y = 100; y < 102; ++y)
+                        for (int x = 10; x < 20; ++x)
+                            out[(std::size_t(z) * 16384 + std::size_t(y)) * 8192 + std::size_t(x)] =
+                                std::uint8_t(pattern(float(x), float(y), float(z)));
+                return true;
+            };
+            vcr::Array huge(spec, std::make_shared<vcr::MemoryCache>(1 << 20));
+            float at[9 * 3];
+            for (int i = 0; i < 9; ++i) {  // z 20.5: 20 * 16384 * 8192 bytes into the chunk, past 2^31
+                at[i * 3] = 10.5f + float(i);
+                at[i * 3 + 1] = 100.5f;
+                at[i * 3 + 2] = 20.5f;
+            }
+            vcr::grid::Request request;
+            request.levels = {{&huge, u8, {1, 1, 1}, {0, 0, 0}}};
+            try {
+                const auto row = vcr::grid::sample(vcr::grid::Points{at, nullptr, 9, 1}, request);
+                for (int i = 0; i < 9; ++i)
+                    require(row.level[std::size_t(i)] == 0 &&
+                                near(row.values[std::size_t(i)], pattern(10.5f + float(i), 100.5f, 20.5f), 1e-3f),
+                            "a chunk too large for 32-bit gather offsets is sampled correctly");
+            } catch (const std::bad_alloc&) {
+                std::cout << "Huge chunk case skipped: 4 GiB could not be allocated\n";
+            }
         }
 
         // Placement maps: scale form when axis aligned, otherwise general.
