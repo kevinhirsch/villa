@@ -1,0 +1,85 @@
+# Scratch branch only, never meant for merging: the reader's own tests for PR #2536 on the platforms its review
+# listed as unverified (native Windows, macOS on Intel), on GitHub-hosted runners, with public logs.
+name: PR 2536 reader tests (Windows, Intel macOS)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [hw-bench-2536]
+    paths:
+      - '.github/workflows/platform-tests-2536.yml'
+      - 'vc_reader/**'
+
+permissions:
+  contents: read
+
+env:
+  TESTS: test_native_grid test_native_display test_native_sampling test_native_cached_sampling
+
+jobs:
+  windows:
+    name: Windows (MSYS2 UCRT64, GCC)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: C:\msys64\usr\bin\bash.exe -leo pipefail {0}
+    env:
+      MSYSTEM: UCRT64
+      CHERE_INVOKING: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the reader's dependencies
+        run: >-
+          pacman -Sy --needed --noconfirm
+          mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-pkgconf
+          mingw-w64-ucrt-x86_64-boost mingw-w64-ucrt-x86_64-nlohmann-json mingw-w64-ucrt-x86_64-curl mingw-w64-ucrt-x86_64-zlib
+          mingw-w64-ucrt-x86_64-sqlite3 mingw-w64-ucrt-x86_64-blosc mingw-w64-ucrt-x86_64-blosc2 mingw-w64-ucrt-x86_64-zstd
+          mingw-w64-ucrt-x86_64-lz4 mingw-w64-ucrt-x86_64-libtiff mingw-w64-ucrt-x86_64-libpng mingw-w64-ucrt-x86_64-libjpeg-turbo
+          mingw-w64-ucrt-x86_64-concurrentqueue mingw-w64-ucrt-x86_64-libssh2 git
+      - name: Machine
+        run: |
+          grep -m1 'model name' /proc/cpuinfo
+          grep -m1 -o -w avx2 /proc/cpuinfo || echo "no avx2"
+          g++ --version | head -1
+      - name: Build the reader tests
+        run: |
+          cmake -S vc_reader -B build-reader -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DVC_READER_BUILD_NATIVE_TESTS=ON -DVC_READER_BUILD_PYTHON=OFF -DVC_READER_ENABLE_CUDA=OFF
+          cmake --build build-reader --target $TESTS
+      - name: Run the reader tests
+        run: |
+          cd build-reader
+          export PATH="$PWD:$PATH"
+          for t in $TESTS; do echo "== $t"; ./$t; done
+
+  macos-intel:
+    name: macOS on Intel (Homebrew LLVM)
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the reader's dependencies
+        run: >-
+          brew install cmake ninja pkg-config llvm boost nlohmann-json curl sqlite c-blosc c-blosc2 zstd lz4
+          libtiff libpng jpeg-turbo concurrentqueue libssh2
+      - name: Machine
+        run: |
+          sysctl -n machdep.cpu.brand_string
+          sysctl -n hw.optional.avx2_0 | sed 's/^/avx2: /'
+          "$(brew --prefix llvm)/bin/clang++" --version | head -1
+      - name: Build the reader tests
+        run: |
+          export SDKROOT="$(xcrun --show-sdk-path)"
+          cmake -S vc_reader -B build-reader -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER="$(brew --prefix llvm)/bin/clang" -DCMAKE_CXX_COMPILER="$(brew --prefix llvm)/bin/clang++" \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix);$(brew --prefix sqlite);$(brew --prefix curl);$(brew --prefix jpeg-turbo)" \
+            -DVC_READER_BUILD_NATIVE_TESTS=ON -DVC_READER_BUILD_PYTHON=OFF -DVC_READER_ENABLE_CUDA=OFF
+          cmake --build build-reader --target $TESTS
+      - name: Run the reader tests
+        run: |
+          cd build-reader
+          for t in $TESTS; do echo "== $t"; ./$t; done

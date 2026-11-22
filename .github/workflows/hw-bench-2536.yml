@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
   push:
     branches: [hw-bench-2536]
+    paths:
+      - '.github/workflows/hw-bench-2536.yml'
+      - '.github/hw-bench/**'
 
 permissions:
   contents: read
