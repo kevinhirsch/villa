@@ -18,9 +18,13 @@ env:
 
 jobs:
   windows:
-    name: Windows (MSYS2 UCRT64, GCC)
+    name: Windows (MSYS2 UCRT64, GCC), grid test ${{ matrix.grid_test }}
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        grid_test: [with-new-cases, before-new-cases]
     defaults:
       run:
         shell: C:\msys64\usr\bin\bash.exe -leo pipefail {0}
@@ -49,6 +53,11 @@ jobs:
           win="$(cygpath -m /ucrt64)"
           xargs -r sed -i -E "s#^(prefix|exec_prefix|includedir|libdir)=/ucrt64#\\1=${win}#" < pc-files.txt
           pkg-config --cflags blosc2
+      - name: Use the grid test as it was before the two new cases
+        if: matrix.grid_test == 'before-new-cases'
+        run: |
+          git fetch --depth 1 origin 60ac0dde19382a749f0ab1d51c313251e0e1b09b
+          git show FETCH_HEAD:vc_reader/tests/cpp/test_native_grid.cpp > vc_reader/tests/cpp/test_native_grid.cpp
       - name: Rename identifiers that clash with windef.h's near and far macros (tests and one private header)
         # Not part of the PR: these files do not compile on Windows as they are on main.
         run: |
@@ -64,16 +73,6 @@ jobs:
           export PATH="$PWD:$PATH"
           source ../.github/hw-bench/win_run_one.sh
           for t in $TESTS; do run_one $t; done
-      - name: The grid test as it was before the two new cases, for comparison
-        run: |
-          git fetch --depth 1 origin 60ac0dde19382a749f0ab1d51c313251e0e1b09b
-          git show FETCH_HEAD:vc_reader/tests/cpp/test_native_grid.cpp > vc_reader/tests/cpp/test_native_grid.cpp
-          sed -i -E 's/\bnear\b/near_/g; s/\bfar\b/far_/g' vc_reader/tests/cpp/test_native_grid.cpp
-          cmake --build build-reader --target test_native_grid
-          cd build-reader
-          export PATH="$PWD:$PATH"
-          source ../.github/hw-bench/win_run_one.sh
-          echo "(the grid test before the new cases)"; run_one test_native_grid
 
   macos-intel:
     name: macOS on Intel (Homebrew LLVM)
