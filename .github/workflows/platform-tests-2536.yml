@@ -62,7 +62,8 @@ jobs:
         run: |
           cd build-reader
           export PATH="$PWD:$PATH"
-          for t in $TESTS; do echo "== $t"; timeout 180 ./$t && echo "exit=0" || echo "exit=$? (124 = still running after 180 s)"; done
+          source ../.github/hw-bench/win_run_one.sh
+          for t in $TESTS; do run_one $t; done
       - name: The grid test as it was before the two new cases, for comparison
         run: |
           git fetch --depth 1 origin 60ac0dde19382a749f0ab1d51c313251e0e1b09b
@@ -71,7 +72,8 @@ jobs:
           cmake --build build-reader --target test_native_grid
           cd build-reader
           export PATH="$PWD:$PATH"
-          echo "== test_native_grid (before the new cases)"; timeout 180 ./test_native_grid && echo "exit=0" || echo "exit=$? (124 = still running after 180 s)"
+          source ../.github/hw-bench/win_run_one.sh
+          echo "(the grid test before the new cases)"; run_one test_native_grid
 
   macos-intel:
     name: macOS on Intel (Homebrew LLVM)
