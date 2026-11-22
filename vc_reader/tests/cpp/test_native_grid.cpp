@@ -614,7 +614,9 @@ int main()
         // frame's first lookup there (pixel 0 falling back to the coarse level) loads all
         // fine chunks. Pixel 1 comes after that and still reads coarse, because the
         // sampler's recent-chunk slots hold its chunk as "not cached". Pixel 2's cell
-        // touches eight other chunks, which pushes that entry out of the eight slots, so
+        // crosses a chunk border on every axis, so it is sampled one voxel at a time on
+        // either path and touches eight other chunks, which pushes that entry out of the
+        // eight slots, so
         // pixels 3 to 8 read fine, and a second visit to pixel 1 would too: with AVX2 the
         // row's last group must not make that visit. Without AVX2 only the scalar path
         // is checked.
@@ -665,24 +667,24 @@ int main()
             arriving.levels = {{&fineLevel, u8, L0.scale, L0.offset}, {&coarseLevel, u8, L1.scale, L1.offset}};
             arriving.cachedOnly = true;
             armed = true;
-            auto frame = vcr::grid::sample(vcr::grid::Points{&at[0][0], nullptr, 9, 1}, arriving);
+            auto sampled = vcr::grid::sample(vcr::grid::Points{&at[0][0], nullptr, 9, 1}, arriving);
             require(!armed, "the fine chunks were loaded during the frame");
             for (std::size_t q = 0; q < 9; ++q) {
-                if (frame.level[q] == 0)
-                    require(near(frame.values[q], value(at[q][0], at[q][1], at[q][2]), 1e-3f),
+                if (sampled.level[q] == 0)
+                    require(near(sampled.values[q], value(at[q][0], at[q][1], at[q][2]), 1e-3f),
                             "a pixel reported at the fine level has the fine value");
                 else
-                    require(frame.level[q] == 1 && near(frame.values[q], 200.0f, 1e-3f),
+                    require(sampled.level[q] == 1 && near(sampled.values[q], 200.0f, 1e-3f),
                             "a pixel reported at the coarse level has the coarse value");
             }
             // This split is what makes the case a test of the second visit. It rests on the
             // sampler's eight recent-chunk slots: if it fails after a change there, pixel 1's
             // entry is no longer pushed out and the points above need redesigning.
-            require(frame.level[0] == 1 && frame.level[1] == 1 && frame.level[2] == 0 && frame.level[8] == 0,
+            require(sampled.level[0] == 1 && sampled.level[1] == 1 && sampled.level[2] == 0 && sampled.level[8] == 0,
                     "pixels 0 and 1 read coarse; pixels 2 and 8 find the fine chunks cached");
-            frame = vcr::grid::sample(vcr::grid::Points{&at[0][0], nullptr, 9, 1}, arriving);
+            sampled = vcr::grid::sample(vcr::grid::Points{&at[0][0], nullptr, 9, 1}, arriving);
             for (std::size_t q = 0; q < 9; ++q)
-                require(frame.level[q] == 0 && near(frame.values[q], value(at[q][0], at[q][1], at[q][2]), 1e-3f),
+                require(sampled.level[q] == 0 && near(sampled.values[q], value(at[q][0], at[q][1], at[q][2]), 1e-3f),
                         "the next frame is complete at the fine level");
         }
 
