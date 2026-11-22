@@ -1,0 +1,44 @@
+diff --git a/volume-cartographer/benchmarks/bench_render_tifxyz.cpp b/volume-cartographer/benchmarks/bench_render_tifxyz.cpp
+index b76700f..b894f1f 100644
+--- a/volume-cartographer/benchmarks/bench_render_tifxyz.cpp
++++ b/volume-cartographer/benchmarks/bench_render_tifxyz.cpp
+@@ -8,6 +8,10 @@
+ 
+ #include <opencv2/imgcodecs.hpp>
+ 
++#ifdef VC_BENCH_VC_READER
++#include <vc_reader/zarr.hpp>
++#endif
++
+ #include <spawn.h>
+ #include <unistd.h>
+ #include <sys/resource.h>
+@@ -140,6 +144,9 @@ int main(int argc, char** argv)
+         // cold, partial and --prefetch read the volume's URL through the cache root the
+         // fixture names in this config folder's cache.json.
+         const auto vc3dConfig = workDir / ("vc3d-config-" + std::to_string(::getpid()));
++        // A failed run leaves its folder behind, and process ids repeat (always, in a
++        // container): its VC3D.ini would put this run offline too.
++        std::filesystem::remove_all(vc3dConfig);
+         const auto source = fixture.volumeSource(vc3dConfig, false);
+         if (source.remote)
+             extraEnv.push_back("VC3D_CONFIG_DIR=" + vc3dConfig.string());
+@@ -152,6 +159,18 @@ int main(int argc, char** argv)
+         }
+         const auto& volumeArg = source.location;
+         fixture.rejectUnused();
++#ifdef VC_BENCH_VC_READER
++        if (prefetch && source.remote) {
++            // The tool caches the metadata of the levels it renders from only, and a
++            // cached run opens the volume offline, which reads every level's.
++            vcr::zarr::OpenOptions options;
++            options.cacheDirs = {source.cacheRoot.string()};
++            options.cacheWrites = true;
++            options.access = vcr::zarr::resolveAccess(source.location);
++            for (const auto& level : vcr::zarr::pyramidLevels(source.location, options))
++                (void)vcr::zarr::openPyramidLevel(source.location, level.level, options);
++        }
++#endif
+ 
+         auto config = fixture.config();
+         config["tool"] = tool;

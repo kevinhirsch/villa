@@ -1,0 +1,52 @@
+# Scratch branch only, never meant for merging: the render benchmark of PR #2536 on GitHub-hosted runners,
+# inside the project's own build container, so anyone can read the CPU model, the commands and the numbers.
+name: PR 2536 render benchmark (hosted runners)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [hw-bench-2536]
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    name: ${{ matrix.type }} on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04]
+        type: [QuickBuild, Release]
+    container:
+      # The image upstream CI builds in (vc3d-ci.yml).
+      image: ghcr.io/scrollprize/villa/volume-cartographer@sha256:9407753393547c422c9689cb8da6b6f4415cc91ad8fa4d89eb476a3df540d7f8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: Trust the checkout inside the container
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Install shared build dependencies
+        env:
+          AGENTS_ALLOW_INSTALL: '1'
+        run: bash volume-cartographer/scripts/install_build_deps.sh minimal-build
+      - name: Build five reader variants and run the benchmark
+        env:
+          TYPE: ${{ matrix.type }}
+          ROUNDS: '5'
+          # QuickBuild as upstream CI uses it (Clang, -O1 outside the reader's own flags, no LTO); Release as shipped.
+          EXTRA_CMAKE: ${{ matrix.type == 'QuickBuild' && '-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_Fortran_COMPILER=flang -DVC_QUICKBUILD_OPT_LEVEL=1' || '' }}
+        run: bash .github/hw-bench/run.sh
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hw-bench-${{ matrix.type }}-${{ matrix.runner }}
+          path: |
+            build-hw/hw-bench-results.txt
+            build-hw.*.log
+          if-no-files-found: ignore
