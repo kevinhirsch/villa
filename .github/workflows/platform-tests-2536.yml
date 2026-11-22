@@ -53,7 +53,6 @@ jobs:
         # Not part of the PR: these files do not compile on Windows as they are on main.
         run: |
           sed -i -E 's/\bnear\b/near_/g; s/\bfar\b/far_/g' vc_reader/tests/cpp/test_native_grid.cpp vc_reader/tests/cpp/test_native_sampling.cpp vc_reader/tests/cpp/test_native_display.cpp vc_reader/tests/cpp/test_native_cached_sampling.cpp vc_reader/src/cpp/geometry/common.hpp
-          git diff --stat
       - name: Build the reader tests
         run: |
           cmake -S vc_reader -B build-reader -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -63,7 +62,16 @@ jobs:
         run: |
           cd build-reader
           export PATH="$PWD:$PATH"
-          for t in $TESTS; do echo "== $t"; ./$t; done
+          for t in $TESTS; do echo "== $t"; timeout 180 ./$t && echo "exit=0" || echo "exit=$? (124 = still running after 180 s)"; done
+      - name: The grid test as it was before the two new cases, for comparison
+        run: |
+          git fetch --depth 1 origin 60ac0dde19382a749f0ab1d51c313251e0e1b09b
+          git show FETCH_HEAD:vc_reader/tests/cpp/test_native_grid.cpp > vc_reader/tests/cpp/test_native_grid.cpp
+          sed -i -E 's/\bnear\b/near_/g; s/\bfar\b/far_/g' vc_reader/tests/cpp/test_native_grid.cpp
+          cmake --build build-reader --target test_native_grid
+          cd build-reader
+          export PATH="$PWD:$PATH"
+          echo "== test_native_grid (before the new cases)"; timeout 180 ./test_native_grid && echo "exit=0" || echo "exit=$? (124 = still running after 180 s)"
 
   macos-intel:
     name: macOS on Intel (Homebrew LLVM)
