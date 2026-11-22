@@ -56,16 +56,11 @@ if [ "$PREFETCH" = 1 ]; then
   du -sh "$CACHE" | cut -f1
 fi
 OUT="${TMPDIR:-/tmp}/vc_bench_render_tifxyz/render_tifxyz-vc_reader-cpu-0"
-python3 -c 'import tifffile' 2>/dev/null || python3 -m pip install --quiet --break-system-packages tifffile numpy 2>/dev/null || true
 pixels() {  # sha256 over the decoded pixels of every output image (file bytes differ run to run: tiles are written in thread order)
-  python3 - "$OUT" <<'PY' 2>/dev/null || echo unverified
-import hashlib, pathlib, sys, tifffile
-total = hashlib.sha256()
-for p in sorted(pathlib.Path(sys.argv[1]).glob("*.tif")):
-    a = tifffile.imread(p)
-    total.update(p.name.encode()); total.update(str((a.shape, str(a.dtype))).encode()); total.update(a.tobytes())
-print(total.hexdigest()[:24])
-PY
+  local n=0 h
+  h=$(for f in "$OUT"/*.tif; do tiffcp -c none -s "$f" "$BUILD/norm.tif" 2>/dev/null && sha256sum < "$BUILD/norm.tif"; done | sha256sum | cut -c1-24)
+  n=$(ls "$OUT"/*.tif 2>/dev/null | wc -l)
+  if command -v tiffcp > /dev/null && [ "$n" -gt 0 ]; then echo "$h/$n"; else echo unverified; fi
 }
 echo "== runs (CPU seconds per render; lower is better)"
 RES="$BUILD/hw-bench-results.txt"; : > "$RES"

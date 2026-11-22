@@ -49,11 +49,16 @@ jobs:
           win="$(cygpath -m /ucrt64)"
           xargs -r sed -i -E "s#^(prefix|exec_prefix|includedir|libdir)=/ucrt64#\\1=${win}#" < pc-files.txt
           pkg-config --cflags blosc2
+      - name: Rename identifiers that clash with windef.h's near and far macros (tests and one private header)
+        # Not part of the PR: these files do not compile on Windows as they are on main.
+        run: |
+          sed -i -E 's/\bnear\b/near_/g; s/\bfar\b/far_/g' vc_reader/tests/cpp/test_native_grid.cpp vc_reader/tests/cpp/test_native_sampling.cpp vc_reader/tests/cpp/test_native_display.cpp vc_reader/tests/cpp/test_native_cached_sampling.cpp vc_reader/src/cpp/geometry/common.hpp
+          git diff --stat
       - name: Build the reader tests
         run: |
           cmake -S vc_reader -B build-reader -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DVC_READER_BUILD_NATIVE_TESTS=ON -DVC_READER_BUILD_PYTHON=OFF -DVC_READER_ENABLE_CUDA=OFF
-          cmake --build build-reader --target $TESTS
+          cmake --build build-reader --target $TESTS -- -k 0
       - name: Run the reader tests
         run: |
           cd build-reader
