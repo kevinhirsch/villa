@@ -14,6 +14,9 @@ run_one() {
   done
   echo "still running after 120 s; its output so far:"
   tail -n 3 "$name.out"
-  taskkill //F //IM "$name.exe" > /dev/null 2>&1 || true
+  taskkill //F //T //IM "$name.exe" || true
+  powershell -NoProfile -Command "Stop-Process -Name $name -Force -ErrorAction SilentlyContinue" || true
+  sleep 3
+  tasklist | grep -i "$name" || echo "$name is gone"
   return 0
 }
