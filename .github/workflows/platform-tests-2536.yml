@@ -42,6 +42,13 @@ jobs:
           grep -m1 'model name' /proc/cpuinfo
           grep -m1 -o -w avx2 /proc/cpuinfo || echo "no avx2"
           g++ --version | head -1
+      - name: Give pkg-config files with an MSYS-only prefix a Windows path
+        # blosc2.pc names /ucrt64/include literally, which the native CMake cannot resolve.
+        run: |
+          grep -l -E '^(prefix|includedir|libdir)=/ucrt64' /ucrt64/lib/pkgconfig/*.pc | tee pc-files.txt | wc -l
+          win="$(cygpath -m /ucrt64)"
+          xargs -r sed -i -E "s#^(prefix|exec_prefix|includedir|libdir)=/ucrt64#\\1=${win}#" < pc-files.txt
+          pkg-config --cflags blosc2
       - name: Build the reader tests
         run: |
           cmake -S vc_reader -B build-reader -G Ninja -DCMAKE_BUILD_TYPE=Release \
